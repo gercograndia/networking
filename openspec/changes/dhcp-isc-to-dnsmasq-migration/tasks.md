@@ -1,56 +1,72 @@
-## 1. Pre-flight
+## 1. Pre-flight and rollback inventory
 
-- [ ] 1.1 Take a named OPNsense configuration backup (single-click full-config revert point) before making any changes.
-- [ ] 1.2 Operator: re-check Services → ISC DHCPv4 for all 5 interfaces (LAN, 10_USER, 20_IOT, 30_GUEST, 40_MNGT) against the pool-range/reservation table in design.md Context, to close the lease-table blind spot noted in Risks.
-- [ ] 1.3 Operator: re-check Services → ISC DHCPv6 for all 5 interfaces against the range/PD/reservation table in design.md Context, and visually scan for any relay agent, failover, or other ISC-adjacent config not yet captured.
+- [ ] 1.1 Take a named OPNsense configuration backup before making any appliance changes, and verify that it appears in the backup list.
+- [ ] 1.2 Record the original ISC DHCPv4 and DHCPv6 default/maximum lease times for all 5 interfaces so rollback values are explicit.
+- [ ] 1.3 Re-check Services → ISC DHCPv4 on LAN, 10_USER, 20_IOT, 30_GUEST, and 40_MNGT against design.md, including pools, reservations, options, failover, and custom configuration.
+- [ ] 1.4 Re-check Services → ISC DHCPv6 on all 5 interfaces against design.md, including ranges, PD, reservations, options, and custom configuration.
+- [ ] 1.5 Confirm DHCP relay configuration is empty and record the exact ISC package/plugin name that owns dhcpd and dhcpd6.
+- [ ] 1.6 Record baseline service state: dhcpd running, dhcpd6 running, dnsmasq disabled, radvd running, and Unbound running on port 53.
+- [ ] 1.7 Prepare a VLAN-capable test client for all 5 interfaces and bring 40_MNGT link up; do not schedule cutover until DHCPv4 and DHCPv6 can be exercised on every interface.
+- [ ] 1.8 Confirm out-of-band or local-console recovery is available before testing the protectli administrative host.
+- [ ] 1.9 Resolve the Raspberry Pi shared-DUID/multi-IAID behavior in a controlled dnsmasq test; record the intended NIC/IAID and prove it receives ::1db1 deterministically. Treat failure as a cutover blocker.
 
-## 2. Configure dnsmasq DHCPv4 (while disabled)
+## 2. Configure dnsmasq DHCPv4 while globally disabled
 
-- [ ] 2.1 Enable the dnsmasq service in a disabled/stopped state (config only, no start) so ISC keeps serving clients uninterrupted.
-- [ ] 2.2 Configure DHCPv4 range on LAN: 192.168.1.10–192.168.1.200.
-- [ ] 2.3 Configure DHCPv4 range on 10_USER: 192.168.10.10–192.168.10.200.
-- [ ] 2.4 Configure DHCPv4 range on 20_IOT: 192.168.20.10–192.168.20.200.
-- [ ] 2.5 Configure DHCPv4 range on 30_GUEST: 192.168.30.10–192.168.30.200.
-- [ ] 2.6 Configure DHCPv4 range on 40_MNGT: 192.168.40.100–192.168.40.200.
-- [ ] 2.7 Add the 9 LAN static DHCPv4 reservations (MAC → IP → hostname): u6-ap-meterkast 60:22:32:e8:73:f7 → 192.168.1.5; u6-ap-overloop 60:22:32:e8:5a:ef → 192.168.1.6; u-ap-overkapping f4:e2:c6:16:95:7b → 192.168.1.7; qnap 00:08:9b:cc:6a:a3 → 192.168.1.50; canon-werkkamer f4:a9:97:d1:6a:a3 → 192.168.1.200; pi dc:a6:32:0c:46:6e → 192.168.1.201; protectli 00:e0:67:2f:f3:28 → 192.168.1.202 (admin tools host — verify carefully); energymanager b8:d8:12:a1:d9:df → 192.168.1.203; pi5 88:a2:9e:07:25:e2 → 192.168.1.204.
-- [ ] 2.8 Confirm no DHCPv4 options (DNS/gateway/domain/NTP) are set beyond OPNsense interface defaults, on any of the 5 interfaces.
+- [ ] 2.1 Leave dnsmasq's global Enable toggle OFF while staging all configuration; ISC remains uninterrupted.
+- [ ] 2.2 Set dnsmasq DNS Listen Port to `0` so its DNS function is disabled and Unbound retains port 53.
+- [ ] 2.3 Select only LAN, 10_USER, 20_IOT, 30_GUEST, and 40_MNGT as dnsmasq service interfaces; leave WAN and 50_VPN unselected.
+- [ ] 2.4 Keep DHCP register firewall rules enabled and keep dnsmasq Router Advertisements disabled.
+- [ ] 2.5 Enable DHCP authoritative mode for the post-cutover state, when dnsmasq will be the sole DHCP server.
+- [ ] 2.6 Configure DHCPv4 ranges: LAN 192.168.1.10–192.168.1.200; 10_USER 192.168.10.10–192.168.10.200; 20_IOT 192.168.20.10–192.168.20.200; 30_GUEST 192.168.30.10–192.168.30.200; 40_MNGT 192.168.40.100–192.168.40.200.
+- [ ] 2.7 Add the 9 LAN reservations: u6-ap-meterkast 60:22:32:e8:73:f7 → 192.168.1.5; u6-ap-overloop 60:22:32:e8:5a:ef → 192.168.1.6; u-ap-overkapping f4:e2:c6:16:95:7b → 192.168.1.7; qnap 00:08:9b:cc:6a:a3 → 192.168.1.50; canon-werkkamer f4:a9:97:d1:6a:a3 → 192.168.1.200; pi dc:a6:32:0c:46:6e → 192.168.1.201; protectli 00:e0:67:2f:f3:28 → 192.168.1.202; energymanager b8:d8:12:a1:d9:df → 192.168.1.203; pi5 88:a2:9e:07:25:e2 → 192.168.1.204.
+- [ ] 2.8 Confirm no manual DHCPv4 DNS, gateway, domain, or NTP options exist; retain only OPNsense interface-derived defaults.
 
-## 3. Configure dnsmasq DHCPv6 (while disabled)
+## 3. Configure dnsmasq DHCPv6 while globally disabled
 
-- [ ] 3.1 Configure DHCPv6 range on LAN: ::1000–::2000 (no Prefix Delegation).
-- [ ] 3.2 Configure DHCPv6 range on 10_USER: ::1000–::2000 (no Prefix Delegation).
-- [ ] 3.3 Configure DHCPv6 range on 20_IOT: ::1000–::2000 (no Prefix Delegation).
-- [ ] 3.4 Configure DHCPv6 range on 30_GUEST: ::1000–::2000 (no Prefix Delegation).
-- [ ] 3.5 Configure DHCPv6 range on 40_MNGT: ::1000–::2000 (no Prefix Delegation).
-- [ ] 3.6 Add the 2 LAN static DHCPv6 reservations (DUID → note): "Protectli Vault host" 00:02:00:00:ab:11:1e:22:ab:45:60:71:f9:0f (same host as the DHCPv4 protectli reservation — verify carefully); "Wired connection to Raspberry Pi" 00:01:00:01:2b:e4:8e:09:dc:a6:32:0c:46:6f.
-- [ ] 3.7 Confirm dnsmasq's Router Advertisement / RA-sending toggle is left OFF on all 5 interfaces (radvd stays sole RA source).
-- [ ] 3.8 Confirm no DHCPv6 options are set beyond OPNsense interface defaults, on any of the 5 interfaces.
+- [ ] 3.1 Configure LAN range ::1000–::2000 with Constructor LAN and no Prefix Delegation.
+- [ ] 3.2 Configure 10_USER range ::1000–::2000 with Constructor 10_USER and no Prefix Delegation.
+- [ ] 3.3 Configure 20_IOT range ::1000–::2000 with Constructor 20_IOT and no Prefix Delegation.
+- [ ] 3.4 Configure 30_GUEST range ::1000–::2000 with Constructor 30_GUEST and no Prefix Delegation.
+- [ ] 3.5 Configure 40_MNGT range ::1000–::2000 with Constructor 40_MNGT and no Prefix Delegation.
+- [ ] 3.6 Add LAN reservation "Protectli Vault host": client identifier 00:02:00:00:ab:11:1e:22:ab:45:60:71:f9:0f, partial address ::15a5.
+- [ ] 3.7 Add LAN reservation "Wired connection to Raspberry Pi": client identifier 00:01:00:01:2b:e4:8e:09:dc:a6:32:0c:46:6f, partial address ::1db1, using the IAID/NIC behavior proven in task 1.9.
+- [ ] 3.8 Confirm dnsmasq Router Advertisements remains globally OFF and no per-range setting can activate a second RA source.
+- [ ] 3.9 Confirm no manual DHCPv6 options are configured beyond OPNsense defaults.
 
 ## 4. Cutover preparation
 
-- [ ] 4.1 Shorten ISC dhcpd (DHCPv4) lease time on all 5 interfaces to a short window (e.g. 5–10 minutes).
-- [ ] 4.2 Shorten ISC dhcpd6 (DHCPv6) lease time on all 5 interfaces to a short window (e.g. 5–10 minutes).
-- [ ] 4.3 Wait out one lease cycle (or confirm via lease table that short lease times have taken effect) before proceeding to cutover.
+- [ ] 4.1 Review the rollback order: stop dnsmasq first, verify it stopped, start ISC, verify dhcpd and dhcpd6 run, then restore the lease times recorded in task 1.2.
+- [ ] 4.2 Set ISC DHCPv4 default/maximum lease times on all 5 interfaces to a recorded 5–10 minute window.
+- [ ] 4.3 Set ISC DHCPv6 default/maximum lease times on all 5 interfaces to the same recorded short window.
+- [ ] 4.4 Confirm every relevant active lease has renewed with the temporary duration, or wait until the latest lease issued under the original settings has expired.
+- [ ] 4.5 Reconfirm backup availability, local-console recovery, test-client readiness, and all task 1 blockers closed; make an explicit go/no-go decision.
 
 ## 5. Cutover
 
-- [ ] 5.1 Disable ISC dhcpd (DHCPv4) on all 5 interfaces.
-- [ ] 5.2 Disable ISC dhcpd6 (DHCPv6) on all 5 interfaces.
-- [ ] 5.3 Enable dnsmasq DHCPv4 + DHCPv6 service (all 5 interfaces).
-- [ ] 5.4 Confirm dnsmasq starts cleanly with no port-bind errors or other failures in the system log.
+- [ ] 5.1 Disable ISC DHCPv4 on all 5 interfaces.
+- [ ] 5.2 Disable ISC DHCPv6 on all 5 interfaces.
+- [ ] 5.3 Verify both dhcpd and dhcpd6 report stopped before enabling dnsmasq. Do not continue if either still runs.
+- [ ] 5.4 Enable dnsmasq and apply the staged configuration.
+- [ ] 5.5 Confirm dnsmasq reports running with no DHCP bind, constructor, reservation, or configuration errors in its log.
+- [ ] 5.6 Confirm Unbound remains running on port 53 and dnsmasq has no TCP/UDP port-53 listener.
+- [ ] 5.7 Confirm automatic DHCP firewall rules exist for exactly the 5 selected internal interfaces.
 
 ## 6. Immediate validation
 
-- [ ] 6.1 Confirm all 9 LAN DHCPv4 static reservations resolve to their expected IPs (special attention to protectli → 192.168.1.202).
-- [ ] 6.2 Confirm both LAN DHCPv6 static reservations resolve to their expected addresses (special attention to the Protectli Vault host DUID entry).
-- [ ] 6.3 Confirm dynamic DHCPv4 leases are issued within the configured pool range on each of the 5 interfaces.
-- [ ] 6.4 Confirm dynamic DHCPv6 leases are issued within ::1000–::2000 on each of the 5 interfaces.
-- [ ] 6.5 Confirm RA/SLAAC still functions via radvd on all 5 interfaces (no RA regression, no duplicate RA source).
-- [ ] 6.6 Confirm Unbound DNS resolution is unaffected.
-- [ ] 6.7 Confirm no IA_PD (Prefix Delegation) requests are being served (expected: none, dropped by design).
+- [ ] 6.1 Force renewals or capture DHCP ACKs proving all 9 LAN DHCPv4 reservations receive their expected addresses; verify protectli → 192.168.1.202 before relying on remote administration.
+- [ ] 6.2 Force renewals or capture DHCPv6 Replies proving Protectli receives LAN-prefix + ::15a5 and the intended Raspberry Pi NIC receives LAN-prefix + ::1db1.
+- [ ] 6.3 Using the prepared test client, acquire a dynamic DHCPv4 lease inside the configured range on each of the 5 interfaces.
+- [ ] 6.4 Using the prepared test client, acquire a dynamic DHCPv6 lease inside constructor-derived ::1000–::2000 on each of the 5 interfaces.
+- [ ] 6.5 Verify WAN and 50_VPN receive no dnsmasq DHCP offer and have no generated DHCP allow rules.
+- [ ] 6.6 Capture or inspect RAs on all 5 interfaces: radvd is the sole source and Assisted behavior still provides managed DHCPv6 plus SLAAC.
+- [ ] 6.7 Confirm client IPv4 and IPv6 DNS resolution through Unbound on all 5 interfaces.
+- [ ] 6.8 Send or observe an IA_PD request and confirm dnsmasq delegates no prefix.
+- [ ] 6.9 Re-check dnsmasq, radvd, and Unbound logs and service state before declaring cutover successful.
 
 ## 7. Burn-in and finalize
 
-- [ ] 7.1 Monitor system logs for 1–2 weeks for port conflicts, repeated DHCP NAKs, or unexpected IPv6 connectivity reports (in case an undiscovered device depended on the dropped PD).
-- [ ] 7.2 If a rollback is needed at any point during burn-in: re-enable ISC dhcpd/dhcpd6, disable dnsmasq, restore original ISC lease times; fall back to the step-1.1 config backup if a toggle-only rollback proves insufficient.
-- [ ] 7.3 After a clean burn-in with no issues, uninstall ISC dhcpd + dhcpd6 to complete the deprecation.
+- [ ] 7.1 Monitor logs and client reports for 1–2 weeks for bind errors, repeated DHCP NAKs, reservation failures, unexpected RA behavior, DNS failures, or IPv6 connectivity reports.
+- [ ] 7.2 After clean burn-in, remove the exact ISC package/plugin recorded in task 1.5; do not remove an inferred package name.
+- [ ] 7.3 Confirm dnsmasq, radvd, and Unbound still run after package removal, then repeat tasks 6.3–6.9.
+
+Rollback contingency during cutover or burn-in: disable dnsmasq and verify it is stopped; re-enable ISC DHCPv4/DHCPv6 and verify dhcpd/dhcpd6 run; restore the lease times recorded in task 1.2. Restore the task-1.1 configuration backup if service-toggle rollback is insufficient.

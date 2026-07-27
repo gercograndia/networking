@@ -39,4 +39,15 @@ No interface SHALL have custom DNS, gateway, domain, or NTP DHCP options configu
 
 #### Scenario: Client receives default options only
 - **WHEN** any client requests a DHCPv4 lease on any migrated interface
-- **THEN** dnsmasq SHALL NOT supply any DHCP option beyond OPNsense's interface-derived defaults (gateway, subnet mask, lease time)
+- **THEN** dnsmasq SHALL supply only OPNsense's interface-derived defaults, including gateway, subnet mask, DNS server, domain name, and lease time, with no manually configured DHCP options
+
+### Requirement: dnsmasq is DHCP-only and explicitly scoped
+dnsmasq SHALL have its DNS Listen Port set to `0`. It SHALL select LAN, 10_USER, 20_IOT, 30_GUEST, and 40_MNGT as service interfaces with automatic DHCP firewall-rule registration enabled. WAN and 50_VPN SHALL NOT be selected and SHALL have no DHCP ranges.
+
+#### Scenario: dnsmasq starts without disrupting Unbound
+- **WHEN** dnsmasq is enabled after ISC dhcpd and dhcpd6 have stopped
+- **THEN** dnsmasq SHALL bind the DHCP ports, SHALL NOT listen on TCP/UDP port 53, and Unbound SHALL remain the running DNS resolver on port 53
+
+#### Scenario: Client requests DHCP on an excluded interface
+- **WHEN** a DHCPv4 request arrives on WAN or 50_VPN
+- **THEN** dnsmasq SHALL NOT offer a lease because that interface is neither selected nor assigned a range
