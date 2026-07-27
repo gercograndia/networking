@@ -1,0 +1,5 @@
+{
+  "dependencies": {
+    "@richard-stovall/opnsense-mcp-server": "^0.5.3"
+  }
+}
