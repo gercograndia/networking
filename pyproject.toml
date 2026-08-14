@@ -1,0 +1,19 @@
+[project]
+name = "networking"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Gerco Grandia", email = "gerco@4synergy.nl" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "unifi-network-mcp>=0.1.0b2",
+]
+
+[project.scripts]
+networking = "networking:main"
+
+[build-system]
+requires = ["uv_build>=0.12.1,<0.13.0"]
+build-backend = "uv_build"
